@@ -9,11 +9,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Ignore branding/download links while Slack renders its browser link.
 // Use URL parsing so relative links retain the message path and thread query.
-const findBrowserUrl = () => {
+const findBrowserUrl = (source, documentId) => {
     for (const anchor of document.querySelectorAll("a[href]")) {
         let url;
         try {
-            url = new URL(anchor.href, window.location.href);
+            url = new URL(anchor.href, source.href);
         } catch {
             continue;
         }
@@ -22,16 +22,27 @@ const findBrowserUrl = () => {
                             url.hostname.endsWith(".slack.com");
         if (url.protocol !== "https:" || !isSlackHost) continue;
         if (!/^\/(messages|client)\/[^/]+/.test(url.pathname)) continue;
-        if (url.href === window.location.href) continue;
+        if (url.href === source.href) continue;
+
+        if (documentId) {
+            // The docs landing page supplies the channel ID in its browser link.
+            const filePath = url.pathname.match(/^\/messages\/[^/]+\/files\/([^/]+)\/?$/);
+            if (url.origin !== source.origin || url.username || url.password ||
+                filePath?.[1] !== documentId) continue;
+            if (source.search) {
+                url.search = url.search ? url.search + "&" + source.search.slice(1) : source.search;
+            }
+            if (source.hash) url.hash = source.hash;
+        }
 
         return url.href;
     }
     return null;
 };
 
-const waitForBrowserUrl = async () => {
+const waitForBrowserUrl = async (source, documentId) => {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-        const url = findBrowserUrl();
+        const url = findBrowserUrl(source, documentId);
         if (url) return url;
 
         console.info(`Browser link not found. Attempt: ${attempt}/${MAX_ATTEMPTS}.`);
@@ -57,10 +68,17 @@ const redirectTo = async (url) => {
 };
 
 const init = async () => {
-    const url = await waitForBrowserUrl();
+    const source = new URL(window.location.href);
+    const isDocsPage = source.origin === "https://app.slack.com" && source.pathname.startsWith("/docs/");
+    const documentId = isDocsPage
+        ? source.pathname.match(/^\/docs\/[A-Za-z0-9_-]+\/([A-Za-z0-9_-]+)\/?$/)?.[1]
+        : undefined;
+    if (isDocsPage && !documentId) return;
+
+    const url = await waitForBrowserUrl(source, documentId);
     if (url) {
         await redirectTo(url);
-    } else {
+    } else if (!isDocsPage) {
         alert(`An issue has occurred. Please report it by creating an issue on the GitHub repository: ${ISSUE_URL}`);
     }
 };

@@ -6,12 +6,25 @@
       "https://*.slack.com/archives/*",
       "https://*.slack.com/ssb/redirect*",
       "https://*.slack.com/app_redirect*",
+      "https://app.slack.com/docs/*",
       "http://*.slack.com/intl/*/archives/*",
       "https://*.slack.com/intl/*/archives/*",
       "https://*.slack.com/intl/*/ssb/redirect*",
       "https://*.slack.com/intl/*/app_redirect*"
     ],
     "run_at": "document_end"
+  }, {
+    "js": ["early-redirect.js"],
+    "matches": [
+      "https://*.slack.com/archives/*",
+      "https://*.slack.com/intl/*/archives/*",
+      "https://*.slack.com/docs/*"
+    ],
+    "exclude_matches": [
+      "https://slack.com/*",
+      "https://app.slack.com/*"
+    ],
+    "run_at": "document_start"
   }],
   "description": "Open Slack in Browser, not App",
   "icons": {
@@ -21,5 +34,5 @@
   },
   "manifest_version": 3,
   "name": "Open Slack in Browser, not App",
-  "version": "1.0.8"
+  "version": "1.0.9"
 }

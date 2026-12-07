@@ -14,6 +14,6 @@ fi
 OUT="slack-${VERSION}.zip"
 rm -f "$OUT"
 
-zip -r "$OUT" manifest.json content.js icons -x '*.DS_Store'
+zip -r "$OUT" manifest.json content.js early-redirect.js icons -x '*.DS_Store'
 
 echo "Created $OUT"
