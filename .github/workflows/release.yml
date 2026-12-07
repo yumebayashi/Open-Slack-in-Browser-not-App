@@ -13,17 +13,14 @@ jobs:
       - name: Check out
         uses: actions/checkout@v3
 
-      - name: Extract version from package.json
+      - name: Extract version from manifest.json
         uses: sergeysova/jq-action@v2
         id: version
         with:
           cmd: 'jq -r .version manifest.json'
 
       - name: build
-        run: |
-          zip -r "slack-${{ steps.version.outputs.value }}.zip" .
-        env:
-          DATADOG_API_KEY: ${{ secrets.DATADOG_API_KEY }}
+        run: bash release.sh
 
       - name: Release
         uses: softprops/action-gh-release@v1
