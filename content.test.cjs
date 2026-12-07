@@ -4,7 +4,47 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 
 const source = readFileSync(`${__dirname}/content.js`, 'utf8');
+const earlySource = readFileSync(`${__dirname}/early-redirect.js`, 'utf8');
 const page = 'https://example.slack.com/archives/C123/p1796606161895509';
+
+function runEarlyScript(href) {
+    const redirects = [];
+    vm.runInNewContext(earlySource, {
+        URL,
+        window: { location: { href, replace: (url) => redirects.push(url) } },
+    });
+    return redirects;
+}
+
+test('rewrites workspace archives before inspecting the page, preserving thread links', () => {
+    const suffix = '?thread_ts=1796520125.192439&cid=C123#message';
+    const destination = `https://example.slack.com/messages/C123/p1796606161895509${suffix}`;
+    assert.deepEqual(runEarlyScript(page + suffix), [destination]);
+    assert.deepEqual(runEarlyScript(page.replace('/archives/', '/intl/ja-jp/archives/') + suffix),
+        [destination]);
+});
+
+test('rewrites docs to the fixed app host and preserves the path, query and fragment', () => {
+    const path = '/docs/E123/F456?via=a%2Fb&via=c#section';
+    assert.deepEqual(runEarlyScript('https://example.slack.com' + path),
+        ['https://app.slack.com' + path]);
+});
+
+test('leaves unsupported paths, non-workspace hosts and nonstandard origins alone', () => {
+    const urls = [
+        'https://app.slack.com/docs/E123/F456',
+        'https://slack.com/docs/E123/F456',
+        'https://example.slack.com.invalid/docs/E123/F456',
+        'https://example.slack.com:8443/docs/E123/F456',
+        'https://user:pass@example.slack.com/docs/E123/F456',
+        'http://example.slack.com/docs/E123/F456',
+        'https://example.slack.com/docs/E123',
+        'https://example.slack.com/archives/unsupported',
+        'https://example.slack.com/app_redirect?channel=C123',
+        'https://example.slack.com/ssb/redirect?team=T123',
+    ];
+    for (const url of urls) assert.deepEqual(runEarlyScript(url), [], url);
+});
 
 async function runScript(frames, href = page, cancelledAttempts = 0) {
     const redirects = [];
