@@ -6,25 +6,55 @@ const vm = require('node:vm');
 const source = readFileSync(`${__dirname}/content.js`, 'utf8');
 const page = 'https://example.slack.com/archives/C123/p1796606161895509';
 
-async function runScript(frames, href = page) {
+async function runScript(frames, href = page, cancelledAttempts = 0) {
     const redirects = [];
     const alerts = [];
+    const redirectTimes = [];
+    let elapsed = 0;
     let frame = 0;
+    const location = {
+        href,
+        replace(url) {
+            redirects.push(url);
+            redirectTimes.push(elapsed);
+            if (redirects.length > cancelledAttempts) this.href = url;
+        },
+    };
     const context = vm.createContext({
         URL,
+        location,
         document: {
             querySelectorAll: () => frames[Math.min(frame, frames.length - 1)]
                 .map((href) => ({ href })),
         },
-        window: { location: { href, replace: (url) => redirects.push(url) } },
+        window: { location },
         console: { info() {} },
-        setTimeout: (callback) => { frame++; callback(); },
+        setTimeout: (callback, delay) => {
+            elapsed += delay;
+            if (delay === 1000) frame++;
+            callback();
+        },
         alert: (message) => alerts.push(message),
     });
     // The script invokes init() itself; await that invocation's result.
     await vm.runInContext(source, context);
-    return { redirects, alerts, retries: frame };
+    return { redirects, alerts, retries: frame, redirectTimes };
 }
+
+test('retries cancelled redirects at the bounded cumulative intervals', async () => {
+    const target = 'https://example.slack.com/messages/C123';
+    const result = await runScript([[target]], page, Infinity);
+    assert.deepEqual(result.redirects, Array(4).fill(target));
+    assert.deepEqual(result.redirectTimes, [0, 1500, 4500, 9500]);
+});
+
+test('stops retrying once a later navigation succeeds', async () => {
+    const target = 'https://example.slack.com/messages/C123';
+    for (const cancelledAttempts of [0, 1, 2]) {
+        const result = await runScript([[target]], page, cancelledAttempts);
+        assert.equal(result.redirects.length, cancelledAttempts + 1);
+    }
+});
 
 test('waits for the browser link instead of following branding or download links', async () => {
     const target = 'https://example.slack.com/messages/C123/p1796606161895509?thread_ts=1796520125.192439&skip_today=1';
