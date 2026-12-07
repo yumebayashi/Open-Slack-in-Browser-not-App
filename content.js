@@ -26,7 +26,7 @@ const findBrowserUrl = (source, documentId) => {
 
         if (documentId) {
             // The docs landing page supplies the channel ID in its browser link.
-            const filePath = url.pathname.match(/^\/messages\/[^/]+\/file\/([^/]+)\/?$/);
+            const filePath = url.pathname.match(/^\/messages\/[^/]+\/files\/([^/]+)\/?$/);
             if (url.origin !== source.origin || url.username || url.password ||
                 filePath?.[1] !== documentId) continue;
             if (source.search) {

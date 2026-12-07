@@ -124,18 +124,18 @@ test('follows the browser link for the same Canvas and carries the docs query an
     const docs = 'https://app.slack.com/docs/E123/F456?via=a%2Fb&via=c#section';
     const result = await runScript([[
         '/messages/C123',
-        '/messages/C123/file/F999',
-        'https://example.slack.com/messages/C123/file/F456',
-        '/messages/C123/file/F456?web=1',
+        '/messages/C123/files/F999',
+        'https://example.slack.com/messages/C123/files/F456',
+        '/messages/C123/files/F456?web=1',
     ]], docs);
     assert.deepEqual(result.redirects, [
-        'https://app.slack.com/messages/C123/file/F456?web=1&via=a%2Fb&via=c#section',
+        'https://app.slack.com/messages/C123/files/F456?web=1&via=a%2Fb&via=c#section',
     ]);
     assert.deepEqual(result.alerts, []);
 });
 
 test('leaves a docs page with no matching Canvas browser link alone', async () => {
-    const result = await runScript([['/messages/C123/file/F999']], 'https://app.slack.com/docs/E123/F456');
+    const result = await runScript([['/messages/C123/files/F999']], 'https://app.slack.com/docs/E123/F456');
     assert.deepEqual(result.redirects, []);
     assert.deepEqual(result.alerts, []);
 });
