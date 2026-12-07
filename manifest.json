@@ -5,7 +5,11 @@
       "http://*.slack.com/archives/*",
       "https://*.slack.com/archives/*",
       "https://*.slack.com/ssb/redirect*",
-      "https://*.slack.com/app_redirect*"
+      "https://*.slack.com/app_redirect*",
+      "http://*.slack.com/intl/*/archives/*",
+      "https://*.slack.com/intl/*/archives/*",
+      "https://*.slack.com/intl/*/ssb/redirect*",
+      "https://*.slack.com/intl/*/app_redirect*"
     ],
     "run_at": "document_end"
   }],
