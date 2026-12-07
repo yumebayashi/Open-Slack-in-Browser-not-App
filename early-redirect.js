@@ -1,6 +1,6 @@
 (() => {
     const url = new URL(window.location.href);
-    const isWorkspace = /^[a-z0-9-]+\.slack\.com$/.test(url.hostname) &&
+    const isWorkspace = url.hostname.endsWith(".slack.com") &&
                         url.hostname !== "app.slack.com";
     if (!isWorkspace || url.protocol !== "https:" || url.port || url.username || url.password) return;
 

@@ -6,6 +6,7 @@
       "https://*.slack.com/archives/*",
       "https://*.slack.com/ssb/redirect*",
       "https://*.slack.com/app_redirect*",
+      "https://app.slack.com/docs/*",
       "http://*.slack.com/intl/*/archives/*",
       "https://*.slack.com/intl/*/archives/*",
       "https://*.slack.com/intl/*/ssb/redirect*",

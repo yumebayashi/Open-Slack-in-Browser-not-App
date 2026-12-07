@@ -26,8 +26,9 @@ test('rewrites workspace archives before inspecting the page, preserving thread 
 
 test('rewrites docs to the fixed app host and preserves the path, query and fragment', () => {
     const path = '/docs/E123/F456?via=a%2Fb&via=c#section';
-    assert.deepEqual(runEarlyScript('https://example.slack.com' + path),
-        ['https://app.slack.com' + path]);
+    for (const workspace of ['example.slack.com', 'example.enterprise.slack.com']) {
+        assert.deepEqual(runEarlyScript('https://' + workspace + path), ['https://app.slack.com' + path]);
+    }
 });
 
 test('leaves unsupported paths, non-workspace hosts and nonstandard origins alone', () => {
@@ -119,6 +120,26 @@ test('supports app.slack.com client links', async () => {
     assert.deepEqual((await runScript([[target]])).redirects, [target]);
 });
 
+test('follows the browser link for the same Canvas and carries the docs query and fragment', async () => {
+    const docs = 'https://app.slack.com/docs/E123/F456?via=a%2Fb&via=c#section';
+    const result = await runScript([[
+        '/messages/C123',
+        '/messages/C123/file/F999',
+        'https://example.slack.com/messages/C123/file/F456',
+        '/messages/C123/file/F456?web=1',
+    ]], docs);
+    assert.deepEqual(result.redirects, [
+        'https://app.slack.com/messages/C123/file/F456?web=1&via=a%2Fb&via=c#section',
+    ]);
+    assert.deepEqual(result.alerts, []);
+});
+
+test('leaves a docs page with no matching Canvas browser link alone', async () => {
+    const result = await runScript([['/messages/C123/file/F999']], 'https://app.slack.com/docs/E123/F456');
+    assert.deepEqual(result.redirects, []);
+    assert.deepEqual(result.alerts, []);
+});
+
 test('ignores unrelated, unsafe, malformed and redirect-page links', async () => {
     const target = 'https://example.slack.com/messages/C123';
     const result = await runScript([[
@@ -149,11 +170,11 @@ test('manifest covers both regular and localized redirect routes', () => {
     function matches(pattern, value) {
         const url = new URL(value);
         const [, scheme, host, path] = pattern.match(/^(https?):\/\/([^/]+)(\/.*)$/);
-        const domain = host.slice(2);
+        const domain = host.startsWith('*.') ? host.slice(2) : host;
         const pathRegex = new RegExp(`^${path.split('*')
             .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
         return url.protocol === `${scheme}:` &&
-            (url.hostname === domain || url.hostname.endsWith(`.${domain}`)) &&
+            (url.hostname === domain || (host.startsWith('*.') && url.hostname.endsWith(`.${domain}`))) &&
             pathRegex.test(url.pathname + url.search);
     }
     for (const host of ['slack.com', 'example.slack.com']) {
@@ -165,4 +186,5 @@ test('manifest covers both regular and localized redirect routes', () => {
         }
     }
     assert.ok(!patterns.some((pattern) => matches(pattern, 'https://example.slack.com/messages/C123')));
+    assert.ok(patterns.some((pattern) => matches(pattern, 'https://app.slack.com/docs/E123/F456')));
 });
