@@ -1,0 +1,98 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { test } = require('node:test');
+const vm = require('node:vm');
+
+const source = readFileSync(`${__dirname}/content.js`, 'utf8');
+const page = 'https://example.slack.com/archives/C123/p1796606161895509';
+
+async function runScript(frames, href = page) {
+    const redirects = [];
+    const alerts = [];
+    let frame = 0;
+    const context = vm.createContext({
+        URL,
+        document: {
+            querySelectorAll: () => frames[Math.min(frame, frames.length - 1)]
+                .map((href) => ({ href })),
+        },
+        window: { location: { href, replace: (url) => redirects.push(url) } },
+        console: { info() {} },
+        setTimeout: (callback) => { frame++; callback(); },
+        alert: (message) => alerts.push(message),
+    });
+    // The script invokes init() itself; await that invocation's result.
+    await vm.runInContext(source, context);
+    return { redirects, alerts, retries: frame };
+}
+
+test('waits for the browser link instead of following branding or download links', async () => {
+    const target = 'https://example.slack.com/messages/C123/p1796606161895509?thread_ts=1796520125.192439&skip_today=1';
+    const result = await runScript([
+        ['https://slack.com', 'https://example.slack.com/', '/get'],
+        ['https://slack.com', target],
+    ]);
+    assert.deepEqual(result.redirects, [target]);
+    assert.equal(result.retries, 1);
+    assert.deepEqual(result.alerts, []);
+});
+
+test('preserves the relative message link and thread query from the supplied HTML', async () => {
+    const target = '/messages/C02KANNFEDC/p1796606161895509?thread_ts=1796520125.192439&skip_today=1';
+    const result = await runScript([['https://slack.com', '/get', target]],
+        'https://example.slack.com/intl/ja-jp/archives/C02KANNFEDC/p1796606161895509');
+    assert.deepEqual(result.redirects, [`https://example.slack.com${target}`]);
+});
+
+test('supports app.slack.com client links', async () => {
+    const target = 'https://app.slack.com/client/T123/C123?thread_ts=123.456';
+    assert.deepEqual((await runScript([[target]])).redirects, [target]);
+});
+
+test('ignores unrelated, unsafe, malformed and redirect-page links', async () => {
+    const target = 'https://example.slack.com/messages/C123';
+    const result = await runScript([[
+        page,
+        'https://example.slack.com/app_redirect?channel=C123',
+        'https://example.slack.com/ssb/redirect',
+        'https://example.slack.com.evil.example/messages/C123',
+        'https://evil.example/?next=https://example.slack.com/messages/C123',
+        'http://example.slack.com/messages/C123',
+        'javascript:alert("/messages/C123")',
+        'https://[',
+        target,
+    ]]);
+    assert.deepEqual(result.redirects, [target]);
+});
+
+test('reports missing browser links after the bounded retries', async () => {
+    const result = await runScript([['https://slack.com', '/get']]);
+    assert.deepEqual(result.redirects, []);
+    assert.equal(result.retries, 14);
+    assert.equal(result.alerts.length, 1);
+});
+
+test('manifest covers both regular and localized redirect routes', () => {
+    const manifest = JSON.parse(readFileSync(`${__dirname}/manifest.json`, 'utf8'));
+    const patterns = manifest.content_scripts[0].matches;
+    // These patterns only use Chrome's wildcard host and path match syntax.
+    function matches(pattern, value) {
+        const url = new URL(value);
+        const [, scheme, host, path] = pattern.match(/^(https?):\/\/([^/]+)(\/.*)$/);
+        const domain = host.slice(2);
+        const pathRegex = new RegExp(`^${path.split('*')
+            .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+        return url.protocol === `${scheme}:` &&
+            (url.hostname === domain || url.hostname.endsWith(`.${domain}`)) &&
+            pathRegex.test(url.pathname + url.search);
+    }
+    for (const host of ['slack.com', 'example.slack.com']) {
+        for (const prefix of ['', '/intl/ja-jp', '/intl/en-us']) {
+            for (const route of ['/archives/C123/p123', '/ssb/redirect?team=T123', '/app_redirect?channel=C123']) {
+                const url = `https://${host}${prefix}${route}`;
+                assert.ok(patterns.some((pattern) => matches(pattern, url)), url);
+            }
+        }
+    }
+    assert.ok(!patterns.some((pattern) => matches(pattern, 'https://example.slack.com/messages/C123')));
+});
